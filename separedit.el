@@ -355,9 +355,8 @@
   (require 'cl-lib)
   (require 'llama))
 (require 'edit-indirect)
-(require 'calc-misc)
-(require 'subr-x)
 
+(declare-function math-pow "calc-misc")
 (declare-function org-edit-special "org")
 (declare-function markdown-edit-code-block "markdown-mode")
 
