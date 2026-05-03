@@ -2144,6 +2144,7 @@ If you just want to check `major-mode', use `derived-mode-p'."
 (declare-function vterm-insert "vterm")
 (declare-function vterm-copy-mode "vterm")
 (declare-function vterm--get-prompt-point "vterm")
+(declare-function vterm-send "vterm")
 
 (defun separedit--vterm-replace-match (newtext &optional _ _ _ _)
   "Insert NEWTEXT to vterm.
