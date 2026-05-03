@@ -1964,7 +1964,7 @@ MAX-WIDTH       maximum width that can be removed"
                             (rx-to-string `(= ,match-len "\\")))
                     1))
           (let ((del-len (- match-len (1- (math-pow 2 (1- num))))))
-            (backward-delete-char del-len)
+            (delete-char del-len)
             (throw 'break nil)))))))
 
 (defun separedit--remove-nested-escape-sq ()
@@ -1975,7 +1975,7 @@ MAX-WIDTH       maximum width that can be removed"
         (when (and (< 0 match-len)
                    (looking-back (eval `(rx (not (any "\\")) (= ,match-len "\\"))) 1))
           (let ((del-len (- match-len (1- (math-pow 2 (1- num))))))
-            (backward-delete-char del-len)
+            (delete-char del-len)
             (throw 'break nil)))))))
 
 (defun separedit--remove-escape (quotes-char)
