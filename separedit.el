@@ -1878,8 +1878,10 @@ MAX-WIDTH       maximum width that can be removed"
         (replace-match "" nil nil nil 1)
         (goto-char (1- (line-beginning-position)))))))
 
+(declare-function c-indent-region "cc-cmds")
 (defun separedit--restore-c/c++-macro-delimiter (&optional _)
   "Restore c/c++ macro delimiter of each line when returning from edit buffer."
+  (require 'cc-cmds)
   (save-excursion
     (goto-char (point-min))
     (while (progn
