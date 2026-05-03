@@ -352,7 +352,8 @@
 ;;; Code:
 
 (require 'cl-lib)
-(require 'dash)
+(eval-when-compile
+  (require 'llama))
 (require 'edit-indirect)
 (require 'calc-misc)
 (require 'subr-x)
@@ -693,10 +694,10 @@ Return nil if reached the end of the buffer."
   (cl-rassoc item
              list
              :test
-             (lambda (item it)
-               (if (listp it)
-                   (memq item it)
-                 (eq it item)))))
+             (lambda (item elt)
+               (if (listp elt)
+                   (memq item elt)
+                 (eq elt item)))))
 
 (defun separedit--get-real-mode (&optional mode)
   "Return real name of ‘major-mode’ or given MODE."
@@ -858,7 +859,7 @@ for example:
   (save-excursion
     (when pos
       (goto-char pos))
-    (-if-let* ((beg
+    (if-let* ((beg
                 (catch 'beg
                   (save-excursion
                     (while (re-search-backward "\\(\"\\|''\\)" nil t)
@@ -1156,7 +1157,7 @@ If MODE is nil, use ‘major-mode’."
 
 (defun separedit--enclosed-comment-p (&optional comment-beginning comment-close)
   "Determine if the comment from COMMENT-BEGINNING to COMMENT-CLOSE is enclosed."
-  (-when-let (encloser (separedit--get-comment-encloser major-mode))
+  (when-let* ((encloser (separedit--get-comment-encloser major-mode)))
     (save-restriction
       (narrow-to-region (or comment-beginning (point-min))
                         (or comment-close     (point-max)))
@@ -1182,10 +1183,11 @@ Search process will skip characters COMMENT-DELIMITER at beginning of each line.
 If BLOCK-REGEXP-PLISTS non-nil, use it instead of `separedit-block-regexp-plists'."
   (let* ((block-regexp-plists
           (or block-regexp-plists
-              (--filter
-               (let ((modes (plist-get it :modes)))
+              (seq-filter
+               (lambda (elt)
+               (let ((modes (plist-get elt :modes)))
                  (when (or (not modes) (apply #'derived-mode-p modes))
-                   it))
+                   elt)))
                separedit-block-regexp-plists)))
          (regexp-group
           (concat
@@ -1193,8 +1195,8 @@ If BLOCK-REGEXP-PLISTS non-nil, use it instead of `separedit-block-regexp-plists
            "\\(\s*\\)" ;; group 1
            "\\("       ;; group 2,3
            (mapconcat
-            (lambda (it)
-              (plist-get it :header))
+            (lambda (elt)
+              (plist-get elt :header))
             block-regexp-plists
             "\\|")
            "\\)"))
@@ -1212,22 +1214,24 @@ If BLOCK-REGEXP-PLISTS non-nil, use it instead of `separedit-block-regexp-plists
           (throw 'break
                  (let* ((leading-spaces (match-string-no-properties 1))
                         (matched-group
-                         (-non-nil
-                          (cl-loop for n from 2 to (1- (length (match-data)))
-                                   collect (if (match-string n) n))))
+                         (seq-filter
+                          #'identity
+                          (lambda ()
+                            (cl-loop for n from 2 to (1- (length (match-data)))
+                                     collect (if (match-string n) n)))))
                         (block-regexp
                          (car
-                          (-non-nil
-                           (--map (when (string-match-p
-                                         (plist-get it :header)
+                          (seq-filter #'identity
+                           (seq-map (lambda (elt)(when (string-match-p
+                                         (plist-get elt :header)
                                          (match-string-no-properties (car matched-group)))
-                                    it)
+                                    elt))
                                   block-regexp-plists)))))
                    (list
                     :indent-length
                     (when (and
-                           (funcall (-orfn #'not #'string-empty-p) comment-delimiter)
-                           (funcall (-orfn #'not #'string-empty-p) (plist-get block-regexp :body)))
+                           (funcall (seq-filter (##or (not %) (string-empty-p %)) comment-delimiter))
+                           (funcall (seq-filter (##or (not %) (string-empty-p %)) (plist-get block-regexp :body))))
                       code-block-indent)
                     :beginning (progn
                                  (unless (plist-get block-regexp :keep-header)
@@ -1264,7 +1268,7 @@ If BLOCK-REGEXP-PLISTS non-nil, use it instead of `separedit-block-regexp-plists
 LANG is a string, and the returned major mode is a symbol."
   (cl-find-if
    'fboundp
-   (-flatten
+   (flatten-list
     (list (cdr (assoc lang separedit-code-lang-modes))
           (cdr (assoc (downcase lang) separedit-code-lang-modes))
           (intern (concat lang "-mode"))
@@ -1275,10 +1279,10 @@ LANG is a string, and the returned major mode is a symbol."
   (car (cl-rassoc mode
                   separedit-code-lang-modes
                   :test
-                  (lambda (mode it)
-                    (if (listp it)
-                        (memq mode it)
-                      (eq it mode))))))
+                  (lambda (mode elt)
+                    (if (listp elt)
+                        (memq mode elt)
+                      (eq elt mode))))))
 
 (defun separedit-get-mode-quotes (mode)
   "Return a list of quote string for MODE."
@@ -1464,10 +1468,11 @@ Block info example:
                                   (separedit--string-beginning)))))
                 ;; straight
                 (let ((block-regexps
-                       (--filter
-                        (let ((modes (plist-get it :modes)))
+                       (seq-filter
+                        (lambda (elt)
+                         (let ((modes (plist-get elt :modes)))
                           (when (and modes (apply #'derived-mode-p modes))
-                            it))
+                            elt)))
                         separedit-block-regexp-plists)))
                   (when block-regexps
                     (setq straight-block
@@ -1758,7 +1763,7 @@ It will override by the key that `separedit' binding in source buffer.")
 
 (defun separedit--buffer-creation-setup ()
   "Function called after the edit-indirect buffer is created."
-  (-if-let (entry-cmd
+  (if-let* ((entry-cmd
             (pcase major-mode
               (`markdown-mode #'markdown-edit-code-block)
               (`gfm-mode #'markdown-edit-code-block)
@@ -1768,7 +1773,7 @@ It will override by the key that `separedit' binding in source buffer.")
                                        'fundamental-mode
                                        'text-mode
                                        'prog-mode)
-                   #'separedit))))
+                   #'separedit)))))
       (let ((km (copy-keymap edit-indirect-mode-map)))
         (separedit--log "==> [-buffer-creation-setup] major-mode: %s, entry-cmd: %s" major-mode entry-cmd)
         (define-key km (separedit--entry-key) entry-cmd)
@@ -1785,10 +1790,9 @@ It will override by the key that `separedit' binding in source buffer.")
                      (concat "*EDIT* "
                              (mapconcat
                               'identity
-                              (-non-nil
                                (list "\\[separedit-commit]: Finish"
                                      "\\[separedit-abort]: Abort"
-                                     (format "\\[%s]: Enter" entry-cmd)))
+                                     (format "\\[%s]: Enter" entry-cmd))
                               ", "))))
         (run-hooks 'separedit-buffer-creation-hook)
         (separedit--log "==> [-buffer-creation-setup] hooks finished"))
@@ -2089,11 +2093,14 @@ If you just want to check `major-mode', use `derived-mode-p'."
       (use-local-map separedit-single-quote-string-mode-map)))
   "Major mode for editing single-quoted string.")
 
+
+(declare-function helpful-update "helpful")
+
 ;;;###autoload
 (defun separedit-dwim-described-variable ()
   "Edit value of variable at poin in help/helpful buffer."
   (interactive)
-  (-if-let* ((info (pcase major-mode
+  (if-let* ((info (pcase major-mode
                      (`help-mode (separedit-help-variable-edit-info))
                      (`helpful-mode (separedit-helpful-variable-edit-info))))
              (region (nth 1 info))
@@ -2104,7 +2111,7 @@ If you just want to check `major-mode', use `derived-mode-p'."
                          (looking-back "\\.\\{3\\}\\([)]+\\)?" nil)))
                   (progn
                     (when (yes-or-no-p
-                           "Can't edit the value if it is not printed completely.
+                           "Can't edit the value if elt is not printed completely.
 \nTemporarily turn off the printing limitation and try agian? ")
                       (let (print-level print-length)
                         (pcase major-mode
@@ -2189,7 +2196,7 @@ This function is used to instead of ‘replace-match’."
   "Edit comment or docstring or code BLOCK in them.
 
 Normally, the major mode of the edit buffer will be selected automatically,
-but users can also manually select it by pressing `C-u \\[separedit]'."
+but users can also manually select elt by pressing `C-u \\[separedit]'."
   (interactive)
   (let* ((block (or block (separedit--block-info)))
          (beg (plist-get block :beginning))
@@ -2305,7 +2312,7 @@ but users can also manually select it by pressing `C-u \\[separedit]'."
                 (when (region-active-p)
                   (let ((block (if strp
                                    (separedit--block-info)
-                                 (when-let ((indent (separedit--indent-of-straight
+                                 (when-let* ((indent (separedit--indent-of-straight
                                                      (region-beginning)
                                                      (region-end))))
                                    (list :indent-length indent
